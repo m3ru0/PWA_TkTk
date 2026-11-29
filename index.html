@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TikTok Saver</title>
+  <link rel="manifest" href="./manifest.json">
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #f1f1f1; padding: 16px; max-width: 600px; margin: auto; }
+    input, button { padding: 12px; border-radius: 8px; border: none; font-size: 15px; }
+    .row { display: flex; gap: 8px; margin-bottom: 16px; }
+    input { flex: 1; background: #222; color: #fff; }
+    button { background: #fe2c55; color: #fff; font-weight: bold; cursor: pointer; }
+    button:disabled { opacity: 0.5; }
+    .status { background: #1c1c1c; padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; }
+    .item { background: #181818; padding: 12px; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .item-info { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #bbb; }
+    .btn-sm { padding: 8px 12px; font-size: 13px; background: #333; }
+  </style>
+</head>
+<body>
+  <h2>TikTok Saver</h2>
+  <div class="row">
+    <input type="text" id="urlInput" placeholder="Pega enlace de TikTok...">
+    <button id="btnRun">Bajar</button>
+  </div>
+  <div id="status" class="status">Listo para recibir enlaces desde TikTok.</div>
+  <h3>Historial guardado</h3>
+  <div id="history"></div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+
+    const STORAGE_KEY = 'tt_links_v1';
+    const statusEl = document.getElementById('status');
+    const urlInput = document.getElementById('urlInput');
+    const historyEl = document.getElementById('history');
+
+    function extractTikTokUrl(raw) {
+      if (!raw) return null;
+      const match = raw.match(/https?:\/\/(?:www\.|vm\.|vt\.)?tiktok\.com\/[^\s]+/i);
+      return match ? match[0] : null;
+    }
+
+    function getHistory() {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    }
+
+    function saveToHistory(url, title = 'Video de TikTok') {
+      const list = getHistory().filter(item => item.url !== url);
+      list.unshift({ url, title, date: new Date().toLocaleDateString() });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 50)));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const list = getHistory();
+      historyEl.innerHTML = list.length ? '' : '<p style="color:#777;font-size:14px;">Sin enlaces guardados.</p>';
+      list.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'item';
+        div.innerHTML = `
+          <div class="item-info">
+            <strong style="color:#fff;">${item.title}</strong><br>
+            <span>${item.url}</span>
+          </div>
+          <button class="btn-sm" onclick="processUrl('${item.url}')">Reintentar</button>
+        `;
+        historyEl.appendChild(div);
+      });
+    }
+
+    async function processUrl(rawText) {
+      const cleanUrl = extractTikTokUrl(rawText);
+      if (!cleanUrl) {
+        statusEl.textContent = 'No se detectó un enlace válido de TikTok.';
+        return;
+      }
+
+      urlInput.value = cleanUrl;
+      saveToHistory(cleanUrl);
+      statusEl.textContent = 'Consultando video...';
+
+      try {
+        const res = await fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(cleanUrl)}`);
+        const json = await res.json();
+
+        if (json.code !== 0 || !json.data || !json.data.play) {
+          throw new Error(json.msg || 'No se pudo obtener el enlace del video.');
+        }
+
+        const videoUrl = json.data.play;
+        const title = (json.data.title || 'tiktok_video').slice(0, 40);
+        saveToHistory(cleanUrl, title);
+        statusEl.textContent = 'Descargando archivo MP4...';
+
+        const videoRes = await fetch(videoUrl);
+        const blob = await videoRes.blob();
+        const blobUrl = URL.createObjectURL(blob);
+
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `tiktok_${json.data.id || Date.now()}.mp4`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+
+        statusEl.textContent = `Descargado: ${title}`;
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message} (El link quedó guardado en el historial).`;
+      }
+    }
+
+    document.getElementById('btnRun').addEventListener('click', () => {
+      processUrl(urlInput.value);
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderHistory();
+      const params = new URLSearchParams(window.location.search);
+      const shared = params.get('url') || params.get('text') || params.get('title');
+      if (shared) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+        processUrl(shared);
+      }
+    });
+  </script>
+</body>
+</html>
