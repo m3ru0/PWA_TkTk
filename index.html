@@ -1,240 +1,688 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#7c3aed" />
   <title>TikTok Saver</title>
-  <link rel="manifest" href="./manifest.json">
+  <link rel="manifest" href="manifest.json" />
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f0f0f; color: #f1f1f1; padding: 16px; max-width: 600px; margin: auto; }
-    input[type="text"], button { padding: 12px; border-radius: 8px; border: none; font-size: 15px; }
-    .row { display: flex; gap: 8px; margin-bottom: 16px; }
-    input[type="text"] { flex: 1; background: #222; color: #fff; }
-    button { background: #fe2c55; color: #fff; font-weight: bold; cursor: pointer; }
-    button:disabled { opacity: 0.5; }
-    .status { background: #1c1c1c; padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; }
-    
-    /* Galería para carruseles */
-    #galleryBox { display: none; background: #181818; padding: 12px; border-radius: 8px; margin-bottom: 16px; }
-    .gal-actions { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
-    .gal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .gal-card { position: relative; border-radius: 6px; overflow: hidden; border: 2px solid transparent; cursor: pointer; aspect-ratio: 3/4; background: #222; }
-    .gal-card.selected { border-color: #fe2c55; }
-    .gal-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .gal-card input { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; accent-color: #fe2c55; pointer-events: none; }
-    .gal-num { position: absolute; bottom: 4px; left: 6px; background: rgba(0,0,0,0.75); font-size: 11px; padding: 2px 6px; border-radius: 4px; }
+    :root {
+      --bg: #0f0f13;
+      --surface: #18181f;
+      --surface-2: #22222c;
+      --border: #2e2e3a;
+      --primary: #8b5cf6;
+      --primary-hover: #7c3aed;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
 
-    /* Historial */
-    .item { background: #181818; padding: 12px; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .item-info { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #bbb; }
-    .btn-sm { padding: 8px 12px; font-size: 13px; background: #333; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+      padding-bottom: 84px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-ver {
+      font-size: 0.7rem;
+      background: var(--surface-2);
+      color: var(--muted);
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button.danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .toggle-row span {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .toggle-row small {
+      display: block;
+      color: var(--muted);
+      font-size: 0.76rem;
+      margin-top: 2px;
+    }
+
+    input[type="checkbox"].switch {
+      appearance: none;
+      width: 44px;
+      height: 24px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+
+    input[type="checkbox"].switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s;
+    }
+
+    input[type="checkbox"].switch:checked {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    input[type="checkbox"].switch:checked::after {
+      transform: translateX(20px);
+    }
+
+    .input-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="url"] {
+      flex: 1;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    input[type="url"]:focus {
+      border-color: var(--primary);
+    }
+
+    #statusBanner {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      background: rgba(139, 92, 246, 0.16);
+      border: 1px solid rgba(139, 92, 246, 0.4);
+      color: #ddd6fe;
+    }
+
+    #statusBanner.error {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+
+    #statusBanner.success {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #a7f3d0;
+    }
+
+    /* Carrusel */
+    #carouselBox {
+      display: none;
+    }
+
+    .carousel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .carousel-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .carousel-item {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      aspect-ratio: 3 / 4;
+      border: 2px solid transparent;
+      cursor: pointer;
+      background: var(--surface-2);
+    }
+
+    .carousel-item.selected {
+      border-color: var(--primary);
+    }
+
+    .carousel-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .carousel-check {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(15, 15, 19, 0.75);
+      border: 1.5px solid #fff;
+      color: #fff;
+      font-size: 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+    }
+
+    .carousel-item.selected .carousel-check {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    /* Cola / Historial */
+    .queue-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .queue-header h2 {
+      font-size: 1rem;
+      color: var(--muted);
+    }
+
+    .queue-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .queue-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .queue-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+      line-height: 1.3;
+      word-break: break-word;
+    }
+
+    .queue-url {
+      font-size: 0.75rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+
+    .pill {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill.pending {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+    }
+
+    .pill.done {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+
+    .queue-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .queue-actions button {
+      padding: 7px 11px;
+      font-size: 0.8rem;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 28px 12px;
+      font-size: 0.9rem;
+    }
   </style>
 </head>
 <body>
-  <h2>TikTok Saver</h2>
-  <div class="row">
-    <input type="text" id="urlInput" placeholder="Pega enlace de TikTok...">
-    <button id="btnRun">Bajar</button>
-  </div>
-  <div id="status" class="status">Listo para recibir enlaces desde TikTok.</div>
 
-  <!-- Selector de fotos para carruseles -->
-  <div id="galleryBox">
-    <div class="gal-actions">
-      <button id="btnToggleAll" class="btn-sm" type="button">Desmarcar todas</button>
-      <button id="btnDownloadSelected" type="button">Descargar seleccionadas (<span id="selCount">0</span>)</button>
+  <header>
+    <h1>TikTok Saver <span class="badge-ver">v4</span></h1>
+    <button type="button" class="secondary" onclick="volverATikTok(0)">Abrir TikTok ↗</button>
+  </header>
+
+  <div id="statusBanner"></div>
+
+  <div class="card">
+    <label class="toggle-row" for="autoReturnToggle">
+      <div>
+        <span>Volver a TikTok al descargar video</span>
+        <small>Regresa automáticamente a la app tras guardar el MP4</small>
+      </div>
+      <input type="checkbox" id="autoReturnToggle" class="switch" checked />
+    </label>
+  </div>
+
+  <div class="card">
+    <div class="input-group">
+      <input type="url" id="manualUrl" placeholder="Pega un enlace de TikTok..." />
+      <button type="button" id="btnManual" onclick="procesarInputManual()">Bajar</button>
     </div>
-    <div id="galGrid" class="gal-grid"></div>
   </div>
 
-  <h3>Historial guardado</h3>
-  <div id="history"></div>
+  <!-- Visor de carrusel cuando el post tiene múltiples fotos -->
+  <div class="card" id="carouselBox">
+    <div class="carousel-header">
+      <strong id="carouselTitle">Carrusel de fotos</strong>
+      <button type="button" class="secondary" style="padding:6px 10px;font-size:0.78rem;" onclick="alternarTodasFotos()">Todas / Ninguna</button>
+    </div>
+    <div class="carousel-grid" id="carouselGrid"></div>
+    <div style="display:flex; gap:8px;">
+      <button type="button" style="flex:1;" id="btnDownloadCarousel" onclick="descargarCarruselSeleccionado()">Descargar seleccionadas</button>
+      <button type="button" class="secondary" onclick="cerrarCarrusel()">Cerrar</button>
+    </div>
+  </div>
+
+  <div class="queue-header">
+    <h2>Cola e historial</h2>
+    <button type="button" class="danger" style="padding:5px 10px;font-size:0.76rem;" onclick="limpiarDescargados()">Limpiar bajados</button>
+  </div>
+
+  <div id="queueList"></div>
 
   <script>
+    const STORAGE_KEY = 'tktk_saver_queue_v1';
+    const PREF_RETURN_KEY = 'tktk_saver_auto_return';
+
+    let queue = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    let currentCarousel = null;
+
+    const autoReturnToggle = document.getElementById('autoReturnToggle');
+    const savedPref = localStorage.getItem(PREF_RETURN_KEY);
+    if (savedPref !== null) {
+      autoReturnToggle.checked = savedPref === 'true';
+    }
+    autoReturnToggle.addEventListener('change', () => {
+      localStorage.setItem(PREF_RETURN_KEY, autoReturnToggle.checked);
+    });
+
+    // Registrar Service Worker y detectar actualizaciones
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js');
+      navigator.serviceWorker.register('/PWA_TkTk/sw.js').then((reg) => {
+        reg.update();
+      }).catch(console.error);
     }
 
-    const STORAGE_KEY = 'tt_links_v1';
-    const statusEl = document.getElementById('status');
-    const urlInput = document.getElementById('urlInput');
-    const historyEl = document.getElementById('history');
-    const galleryBox = document.getElementById('galleryBox');
-    const galGrid = document.getElementById('galGrid');
-    const selCountEl = document.getElementById('selCount');
-    const btnToggleAll = document.getElementById('btnToggleAll');
-    const btnDownloadSelected = document.getElementById('btnDownloadSelected');
+    function showStatus(msg, type = 'info') {
+      const banner = document.getElementById('statusBanner');
+      banner.textContent = msg;
+      banner.className = type === 'error' ? 'error' : type === 'success' ? 'success' : '';
+      banner.style.display = 'block';
+    }
 
-    let currentImages = [];
-    let currentPostId = '';
+    function saveQueue() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
+      renderQueue();
+    }
 
     function extractTikTokUrl(raw) {
       if (!raw) return null;
-      const match = raw.match(/https?:\/\/(?:www\.|vm\.|vt\.)?tiktok\.com\/[^\s]+/i);
+      const match = raw.match(/https?:\/\/(?:www\.|vm\.|vt\.|m\.)?tiktok\.com\/[^\s"'<>]+/i);
       return match ? match[0] : null;
     }
 
-    function getHistory() {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
     }
 
-    function saveToHistory(url, title = 'Publicación de TikTok') {
-      const list = getHistory().filter(item => item.url !== url);
-      list.unshift({ url, title, date: new Date().toLocaleDateString() });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 50)));
-      renderHistory();
+    // Regresa a TikTok usando Android Intent sin reiniciar el feed
+    function volverATikTok(delayMs = 1300) {
+      setTimeout(() => {
+        window.location.href =
+          'intent://#Intent;package=com.zhiliaoapp.musically;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end;';
+      }, delayMs);
     }
 
-    function renderHistory() {
-      const list = getHistory();
-      historyEl.innerHTML = list.length ? '' : '<p style="color:#777;font-size:14px;">Sin enlaces guardados.</p>';
-      list.forEach(item => {
-        const div = document.createElement('div');
-        div.className = 'item';
-        div.innerHTML = `
-          <div class="item-info">
-            <strong style="color:#fff;">${item.title}</strong><br>
-            <span>${item.url}</span>
-          </div>
-          <button class="btn-sm" onclick="processUrl('${item.url}')">Abrir</button>
-        `;
-        historyEl.appendChild(div);
-      });
-    }
+    async function downloadBlob(url, filename, regresar = false) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Error al descargar el archivo desde el servidor');
 
-    async function downloadFileAsBlob(fileUrl, filename) {
-      const res = await fetch(fileUrl);
-      const blob = await res.blob();
+      const blob = await response.blob();
       const blobUrl = URL.createObjectURL(blob);
+
       const a = document.createElement('a');
       a.href = blobUrl;
       a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(blobUrl);
-    }
 
-    function updateSelectedCount() {
-      const checked = galGrid.querySelectorAll('input[type="checkbox"]:checked').length;
-      selCountEl.textContent = checked;
-      btnDownloadSelected.disabled = checked === 0;
-      btnToggleAll.textContent = checked === currentImages.length ? 'Desmarcar todas' : 'Marcar todas';
-    }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
 
-    function renderGallery(images, postId) {
-      currentImages = images;
-      currentPostId = postId || Date.now();
-      galGrid.innerHTML = '';
-      galleryBox.style.display = 'block';
-
-      images.forEach((imgUrl, idx) => {
-        const card = document.createElement('div');
-        card.className = 'gal-card selected';
-        card.innerHTML = `
-          <img src="${imgUrl}" loading="lazy" alt="Foto ${idx + 1}">
-          <input type="checkbox" checked data-idx="${idx}">
-          <span class="gal-num">#${idx + 1}</span>
-        `;
-        card.addEventListener('click', () => {
-          const cb = card.querySelector('input');
-          cb.checked = !cb.checked;
-          card.classList.toggle('selected', cb.checked);
-          updateSelectedCount();
-        });
-        galGrid.appendChild(card);
-      });
-
-      updateSelectedCount();
-    }
-
-    btnToggleAll.addEventListener('click', () => {
-      const checkboxes = galGrid.querySelectorAll('input[type="checkbox"]');
-      const allSelected = Array.from(checkboxes).every(cb => cb.checked);
-      checkboxes.forEach(cb => {
-        cb.checked = !allSelected;
-        cb.closest('.gal-card').classList.toggle('selected', cb.checked);
-      });
-      updateSelectedCount();
-    });
-
-    btnDownloadSelected.addEventListener('click', async () => {
-      const selected = Array.from(galGrid.querySelectorAll('input[type="checkbox"]:checked'))
-        .map(cb => Number(cb.dataset.idx));
-
-      if (!selected.length) return;
-      btnDownloadSelected.disabled = true;
-
-      try {
-        for (let i = 0; i < selected.length; i++) {
-          const idx = selected[i];
-          statusEl.textContent = `Descargando foto ${i + 1} de ${selected.length}...`;
-          await downloadFileAsBlob(currentImages[idx], `tiktok_${currentPostId}_foto_${idx + 1}.jpg`);
-          // Pausa breve para que Cromite no bloquee descargas múltiples seguidas
-          await new Promise(r => setTimeout(r, 350));
-        }
-        statusEl.textContent = `Listo: se descargaron ${selected.length} foto(s).`;
-      } catch (err) {
-        statusEl.textContent = `Error bajando fotos: ${err.message}`;
-      } finally {
-        btnDownloadSelected.disabled = false;
+      if (regresar && autoReturnToggle.checked) {
+        showStatus('Video descargado. Volviendo a TikTok...', 'success');
+        volverATikTok(1300);
       }
-    });
+    }
 
-    async function processUrl(rawText) {
-      const cleanUrl = extractTikTokUrl(rawText);
-      if (!cleanUrl) {
-        statusEl.textContent = 'No se detectó un enlace válido de TikTok.';
-        return;
+    async function fetchTikWM(tiktokUrl) {
+      const apiUrl = `https://www.tikwm.com/api/?url=${encodeURIComponent(tiktokUrl)}&hd=1`;
+      const res = await fetch(apiUrl);
+      const json = await res.json();
+      if (json.code !== 0 || !json.data) {
+        throw new Error(json.msg || 'No se pudo obtener el video desde TikWM');
+      }
+      return json.data;
+    }
+
+    async function procesarEnlace(tiktokUrl, autoDownload = true) {
+      let item = queue.find((q) => q.url === tiktokUrl);
+      if (!item) {
+        item = {
+          id: Date.now().toString(),
+          url: tiktokUrl,
+          title: 'Cargando información...',
+          downloaded: false,
+          addedAt: Date.now()
+        };
+        queue.unshift(item);
+        saveQueue();
       }
 
-      galleryBox.style.display = 'none';
-      urlInput.value = cleanUrl;
-      saveToHistory(cleanUrl);
-      statusEl.textContent = 'Consultando publicación...';
-
       try {
-        const res = await fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(cleanUrl)}`);
-        const json = await res.json();
+        showStatus('Obteniendo enlace sin marca de agua...');
+        const data = await fetchTikWM(tiktokUrl);
 
-        if (json.code !== 0 || !json.data) {
-          throw new Error(json.msg || 'No se pudo obtener la publicación.');
-        }
+        const author = (data.author?.unique_id || 'tiktok').replace(/[^a-zA-Z0-9_-]/g, '');
+        const videoId = (data.id || item.id).toString().replace(/[^a-zA-Z0-9_-]/g, '');
+        item.title = data.title ? data.title.slice(0, 80) : `Video de @${author}`;
+        saveQueue();
 
-        const title = (json.data.title || 'tiktok_post').slice(0, 40);
-        saveToHistory(cleanUrl, title);
-
-        // Si es carrusel de imágenes
-        if (Array.isArray(json.data.images) && json.data.images.length > 0) {
-          renderGallery(json.data.images, json.data.id);
-          statusEl.textContent = `Carrusel detectado (${json.data.images.length} fotos). Selecciona cuáles bajar.`;
+        // Caso 1: Publicación tipo carrusel de imágenes
+        if (Array.isArray(data.images) && data.images.length > 0) {
+          showStatus(`Carrusel detectado (${data.images.length} fotos). Selecciona las que quieras bajar.`);
+          abrirCarrusel({
+            item,
+            author,
+            videoId,
+            images: data.images.map((src) => ({ src, selected: true }))
+          });
           return;
         }
 
-        // Si es video normal
-        if (!json.data.play) {
-          throw new Error('No se encontró archivo de video ni imágenes.');
-        }
+        // Caso 2: Video normal (prioriza HD, con respaldo estándar)
+        if (autoDownload) {
+          showStatus('Descargando video...');
+          const videoSrc = data.hdplay || data.play;
+          const filename = `${author}_${videoId}.mp4`;
 
-        statusEl.textContent = 'Descargando video MP4...';
-        await downloadFileAsBlob(json.data.play, `tiktok_${json.data.id || Date.now()}.mp4`);
-        statusEl.textContent = `Descargado: ${title}`;
+          try {
+            await downloadBlob(videoSrc, filename, true);
+          } catch (hdErr) {
+            if (data.play && videoSrc !== data.play) {
+              await downloadBlob(data.play, filename, true);
+            } else {
+              throw hdErr;
+            }
+          }
+
+          item.downloaded = true;
+          saveQueue();
+
+          if (!autoReturnToggle.checked) {
+            showStatus('Video descargado correctamente.', 'success');
+          }
+        }
       } catch (err) {
-        statusEl.textContent = `Error: ${err.message} (El link quedó guardado en el historial).`;
+        console.error(err);
+        showStatus(`Error: ${err.message}`, 'error');
       }
     }
 
-    document.getElementById('btnRun').addEventListener('click', () => {
-      processUrl(urlInput.value);
-    });
+    // Funciones de Carrusel
+    function abrirCarrusel(carouselData) {
+      currentCarousel = carouselData;
+      const box = document.getElementById('carouselBox');
+      const grid = document.getElementById('carouselGrid');
+      document.getElementById('carouselTitle').textContent = `Carrusel (${carouselData.images.length} fotos)`;
 
+      grid.innerHTML = '';
+      carouselData.images.forEach((imgObj, idx) => {
+        const div = document.createElement('div');
+        div.className = `carousel-item ${imgObj.selected ? 'selected' : ''}`;
+        div.onclick = () => {
+          imgObj.selected = !imgObj.selected;
+          div.classList.toggle('selected', imgObj.selected);
+        };
+        div.innerHTML = `
+          <img src="${imgObj.src}" loading="lazy" alt="Foto ${idx + 1}" />
+          <div class="carousel-check">${idx + 1}</div>
+        `;
+        grid.appendChild(div);
+      });
+
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function alternarTodasFotos() {
+      if (!currentCarousel) return;
+      const allSelected = currentCarousel.images.every((i) => i.selected);
+      currentCarousel.images.forEach((i) => (i.selected = !allSelected));
+      abrirCarrusel(currentCarousel);
+    }
+
+    function cerrarCarrusel() {
+      currentCarousel = null;
+      document.getElementById('carouselBox').style.display = 'none';
+    }
+
+    async function descargarCarruselSeleccionado() {
+      if (!currentCarousel) return;
+      const seleccionadas = currentCarousel.images
+        .map((img, idx) => ({ ...img, index: idx + 1 }))
+        .filter((img) => img.selected);
+
+      if (seleccionadas.length === 0) {
+        showStatus('Selecciona al menos una imagen.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btnDownloadCarousel');
+      btn.disabled = true;
+
+      try {
+        for (let i = 0; i < seleccionadas.length; i++) {
+          const foto = seleccionadas[i];
+          showStatus(`Descargando foto ${i + 1} de ${seleccionadas.length}...`);
+          const filename = `${currentCarousel.author}_${currentCarousel.videoId}_${foto.index}.jpg`;
+          // regresar = false para no interrumpir la descarga múltiple
+          await downloadBlob(foto.src, filename, false);
+          if (i < seleccionadas.length - 1) {
+            await sleep(450);
+          }
+        }
+
+        currentCarousel.item.downloaded = true;
+        saveQueue();
+        showStatus(`${seleccionadas.length} fotos descargadas.`, 'success');
+      } catch (err) {
+        showStatus(`Error bajando fotos: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Cola UI
+    function renderQueue() {
+      const container = document.getElementById('queueList');
+      if (queue.length === 0) {
+        container.innerHTML = '<div class="empty-state">Comparte un video desde TikTok o pega un enlace arriba.</div>';
+        return;
+      }
+
+      container.innerHTML = queue
+        .map(
+          (item) => `
+          <div class="queue-item">
+            <div class="queue-top">
+              <div class="queue-title">${escapeHtml(item.title)}</div>
+              <span class="pill ${item.downloaded ? 'done' : 'pending'}">
+                ${item.downloaded ? 'Descargado ✓' : 'Pendiente'}
+              </span>
+            </div>
+            <div class="queue-url">${escapeHtml(item.url)}</div>
+            <div class="queue-actions">
+              <button type="button" onclick="procesarEnlace('${item.url.replace(/'/g, "\\'")}', true)">
+                ${item.downloaded ? 'Volver a bajar' : 'Descargar'}
+              </button>
+              <button type="button" class="secondary" onclick="eliminarItem('${item.id}')">Quitar</button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function eliminarItem(id) {
+      queue = queue.filter((q) => q.id !== id);
+      saveQueue();
+    }
+
+    function limpiarDescargados() {
+      queue = queue.filter((q) => !q.downloaded);
+      saveQueue();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function procesarInputManual() {
+      const input = document.getElementById('manualUrl');
+      const url = extractTikTokUrl(input.value.trim());
+      if (!url) {
+        showStatus('Pega un enlace válido de TikTok.', 'error');
+        return;
+      }
+      input.value = '';
+      procesarEnlace(url, true);
+    }
+
+    // Captura inicial al abrir desde Share Target de Android
     window.addEventListener('DOMContentLoaded', () => {
-      renderHistory();
+      renderQueue();
+
       const params = new URLSearchParams(window.location.search);
-      const shared = params.get('url') || params.get('text') || params.get('title');
-      if (shared) {
+      const sharedRaw = [params.get('url'), params.get('text'), params.get('title')].filter(Boolean).join(' ');
+      const sharedUrl = extractTikTokUrl(sharedRaw);
+
+      if (sharedUrl) {
+        // Limpia los parámetros de la URL para evitar re-descargas al recargar
         window.history.replaceState({}, document.title, window.location.pathname);
-        processUrl(shared);
+        procesarEnlace(sharedUrl, true);
       }
     });
   </script>
