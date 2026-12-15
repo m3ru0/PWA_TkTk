@@ -13,7 +13,6 @@
       --surface-2: #22222c;
       --border: #2e2e3a;
       --primary: #8b5cf6;
-      --primary-hover: #7c3aed;
       --text: #f4f4f5;
       --muted: #a1a1aa;
       --ok: #10b981;
@@ -70,7 +69,7 @@
       font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.1s ease, background 0.15s ease;
+      transition: transform 0.1s ease;
     }
 
     button:active {
@@ -199,7 +198,6 @@
       color: #a7f3d0;
     }
 
-    /* Carrusel */
     #carouselBox {
       display: none;
     }
@@ -262,7 +260,6 @@
       border-color: var(--primary);
     }
 
-    /* Cola / Historial */
     .queue-header {
       display: flex;
       justify-content: space-between;
@@ -345,19 +342,19 @@
 <body>
 
   <header>
-    <h1>TikTok Saver <span class="badge-ver">v4</span></h1>
-    <button type="button" class="secondary" onclick="volverATikTok(0)">Abrir TikTok ↗</button>
+    <h1>TikTok Saver <span class="badge-ver">v5</span></h1>
+    <button type="button" class="secondary" onclick="window.close()">Cerrar ✕</button>
   </header>
 
   <div id="statusBanner"></div>
 
   <div class="card">
-    <label class="toggle-row" for="autoReturnToggle">
+    <label class="toggle-row" for="autoCloseToggle">
       <div>
-        <span>Volver a TikTok al descargar video</span>
-        <small>Regresa automáticamente a la app tras guardar el MP4</small>
+        <span>Cerrar PWA al descargar video</span>
+        <small>Cierra la ventana automáticamente y vuelve a TikTok</small>
       </div>
-      <input type="checkbox" id="autoReturnToggle" class="switch" checked />
+      <input type="checkbox" id="autoCloseToggle" class="switch" checked />
     </label>
   </div>
 
@@ -368,7 +365,6 @@
     </div>
   </div>
 
-  <!-- Visor de carrusel cuando el post tiene múltiples fotos -->
   <div class="card" id="carouselBox">
     <div class="carousel-header">
       <strong id="carouselTitle">Carrusel de fotos</strong>
@@ -390,21 +386,20 @@
 
   <script>
     const STORAGE_KEY = 'tktk_saver_queue_v1';
-    const PREF_RETURN_KEY = 'tktk_saver_auto_return';
+    const PREF_CLOSE_KEY = 'tktk_saver_auto_close';
 
     let queue = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     let currentCarousel = null;
 
-    const autoReturnToggle = document.getElementById('autoReturnToggle');
-    const savedPref = localStorage.getItem(PREF_RETURN_KEY);
+    const autoCloseToggle = document.getElementById('autoCloseToggle');
+    const savedPref = localStorage.getItem(PREF_CLOSE_KEY);
     if (savedPref !== null) {
-      autoReturnToggle.checked = savedPref === 'true';
+      autoCloseToggle.checked = savedPref === 'true';
     }
-    autoReturnToggle.addEventListener('change', () => {
-      localStorage.setItem(PREF_RETURN_KEY, autoReturnToggle.checked);
+    autoCloseToggle.addEventListener('change', () => {
+      localStorage.setItem(PREF_CLOSE_KEY, autoCloseToggle.checked);
     });
 
-    // Registrar Service Worker y detectar actualizaciones
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/PWA_TkTk/sw.js').then((reg) => {
         reg.update();
@@ -433,15 +428,14 @@
       return new Promise((resolve) => setTimeout(resolve, ms));
     }
 
-    // Regresa a TikTok usando Android Intent sin reiniciar el feed
-    function volverATikTok(delayMs = 1300) {
+    // Cierra la ventana de la PWA igual que en la de X para volver a TikTok
+    function cerrarPWA(delayMs = 1200) {
       setTimeout(() => {
-        window.location.href =
-          'intent://#Intent;package=com.zhiliaoapp.musically;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end;';
+        window.close();
       }, delayMs);
     }
 
-    async function downloadBlob(url, filename, regresar = false) {
+    async function downloadBlob(url, filename, cerrarAlTerminar = false) {
       const response = await fetch(url);
       if (!response.ok) throw new Error('Error al descargar el archivo desde el servidor');
 
@@ -455,11 +449,12 @@
       a.click();
       a.remove();
 
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
-
-      if (regresar && autoReturnToggle.checked) {
-        showStatus('Video descargado. Volviendo a TikTok...', 'success');
-        volverATikTok(1300);
+      if (cerrarAlTerminar && autoCloseToggle.checked) {
+        // No revocamos el blobUrl antes de cerrar para que Cromite complete el traspaso a Descargas
+        showStatus('Descargado. Cerrando...', 'success');
+        cerrarPWA(1200);
+      } else {
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
       }
     }
 
@@ -496,7 +491,7 @@
         item.title = data.title ? data.title.slice(0, 80) : `Video de @${author}`;
         saveQueue();
 
-        // Caso 1: Publicación tipo carrusel de imágenes
+        // Carrusel de fotos (no cierra la ventana para que puedas elegir y bajar todas)
         if (Array.isArray(data.images) && data.images.length > 0) {
           showStatus(`Carrusel detectado (${data.images.length} fotos). Selecciona las que quieras bajar.`);
           abrirCarrusel({
@@ -508,11 +503,14 @@
           return;
         }
 
-        // Caso 2: Video normal (prioriza HD, con respaldo estándar)
+        // Video normal: descarga y cierra la PWA
         if (autoDownload) {
           showStatus('Descargando video...');
           const videoSrc = data.hdplay || data.play;
           const filename = `${author}_${videoId}.mp4`;
+
+          item.downloaded = true;
+          saveQueue();
 
           try {
             await downloadBlob(videoSrc, filename, true);
@@ -520,14 +518,13 @@
             if (data.play && videoSrc !== data.play) {
               await downloadBlob(data.play, filename, true);
             } else {
+              item.downloaded = false;
+              saveQueue();
               throw hdErr;
             }
           }
 
-          item.downloaded = true;
-          saveQueue();
-
-          if (!autoReturnToggle.checked) {
+          if (!autoCloseToggle.checked) {
             showStatus('Video descargado correctamente.', 'success');
           }
         }
@@ -537,7 +534,6 @@
       }
     }
 
-    // Funciones de Carrusel
     function abrirCarrusel(carouselData) {
       currentCarousel = carouselData;
       const box = document.getElementById('carouselBox');
@@ -594,7 +590,6 @@
           const foto = seleccionadas[i];
           showStatus(`Descargando foto ${i + 1} de ${seleccionadas.length}...`);
           const filename = `${currentCarousel.author}_${currentCarousel.videoId}_${foto.index}.jpg`;
-          // regresar = false para no interrumpir la descarga múltiple
           await downloadBlob(foto.src, filename, false);
           if (i < seleccionadas.length - 1) {
             await sleep(450);
@@ -611,7 +606,6 @@
       }
     }
 
-    // Cola UI
     function renderQueue() {
       const container = document.getElementById('queueList');
       if (queue.length === 0) {
@@ -671,7 +665,6 @@
       procesarEnlace(url, true);
     }
 
-    // Captura inicial al abrir desde Share Target de Android
     window.addEventListener('DOMContentLoaded', () => {
       renderQueue();
 
@@ -680,7 +673,6 @@
       const sharedUrl = extractTikTokUrl(sharedRaw);
 
       if (sharedUrl) {
-        // Limpia los parámetros de la URL para evitar re-descargas al recargar
         window.history.replaceState({}, document.title, window.location.pathname);
         procesarEnlace(sharedUrl, true);
       }
