@@ -106,6 +106,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      cursor: pointer;
     }
 
     .toggle-row span {
@@ -118,6 +119,12 @@
       color: var(--muted);
       font-size: 0.76rem;
       margin-top: 2px;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 12px 0;
     }
 
     input[type="checkbox"].switch {
@@ -159,8 +166,8 @@
       gap: 8px;
     }
 
-    input[type="url"] {
-      flex: 1;
+    input[type="url"],
+    select {
       background: var(--surface-2);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -170,7 +177,19 @@
       outline: none;
     }
 
-    input[type="url"]:focus {
+    input[type="url"] {
+      flex: 1;
+      min-width: 0;
+    }
+
+    select {
+      width: 100%;
+      font-size: 0.84rem;
+      padding: 8px 10px;
+    }
+
+    input[type="url"]:focus,
+    select:focus {
       border-color: var(--primary);
     }
 
@@ -208,6 +227,13 @@
       align-items: center;
       margin-bottom: 10px;
       gap: 8px;
+    }
+
+    .audio-tag {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+      word-break: break-word;
     }
 
     .carousel-grid {
@@ -258,6 +284,97 @@
     .carousel-item.selected .carousel-check {
       background: var(--primary);
       border-color: var(--primary);
+    }
+
+    .carousel-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .carousel-actions button {
+      font-size: 0.84rem;
+      padding: 9px 12px;
+    }
+
+    .slideshow-panel {
+      margin-top: 12px;
+      padding: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slideshow-title {
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+
+    .slideshow-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    #slideshowProgressBox {
+      display: none;
+      gap: 10px;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    #slideshowPreview {
+      width: 54px;
+      aspect-ratio: 9 / 16;
+      border-radius: 6px;
+      background: #000;
+      flex-shrink: 0;
+    }
+
+    .progress-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .progress-text {
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+
+    .progress-hint {
+      font-size: 0.71rem;
+      color: var(--muted);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.1s linear;
     }
 
     .queue-header {
@@ -323,6 +440,7 @@
 
     .queue-actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
     }
 
@@ -342,7 +460,7 @@
 <body>
 
   <header>
-    <h1>TikTok Saver <span class="badge-ver">v5</span></h1>
+    <h1>TikTok Saver <span class="badge-ver">v6</span></h1>
     <button type="button" class="secondary" onclick="window.close()">Cerrar ✕</button>
   </header>
 
@@ -351,17 +469,26 @@
   <div class="card">
     <label class="toggle-row" for="autoCloseToggle">
       <div>
-        <span>Cerrar PWA al descargar video</span>
+        <span>Cerrar PWA al descargar video/MP3</span>
         <small>Cierra la ventana automáticamente y vuelve a TikTok</small>
       </div>
       <input type="checkbox" id="autoCloseToggle" class="switch" checked />
+    </label>
+    <div class="divider"></div>
+    <label class="toggle-row" for="onlyAudioToggle">
+      <div>
+        <span>Descargar solo audio (MP3)</span>
+        <small>Al compartir o bajar, guarda únicamente la pista de audio</small>
+      </div>
+      <input type="checkbox" id="onlyAudioToggle" class="switch" />
     </label>
   </div>
 
   <div class="card">
     <div class="input-group">
       <input type="url" id="manualUrl" placeholder="Pega un enlace de TikTok..." />
-      <button type="button" id="btnManual" onclick="procesarInputManual()">Bajar</button>
+      <button type="button" id="btnManual" onclick="procesarInputManual(false)">Bajar</button>
+      <button type="button" id="btnManualMp3" class="secondary" onclick="procesarInputManual(true)">MP3</button>
     </div>
   </div>
 
@@ -370,10 +497,57 @@
       <strong id="carouselTitle">Carrusel de fotos</strong>
       <button type="button" class="secondary" style="padding:6px 10px;font-size:0.78rem;" onclick="alternarTodasFotos()">Todas / Ninguna</button>
     </div>
+    <div class="audio-tag" id="carouselAudioInfo"></div>
     <div class="carousel-grid" id="carouselGrid"></div>
-    <div style="display:flex; gap:8px;">
-      <button type="button" style="flex:1;" id="btnDownloadCarousel" onclick="descargarCarruselSeleccionado()">Descargar seleccionadas</button>
+    <div class="carousel-actions">
+      <button type="button" style="flex:1;" id="btnDownloadCarousel" onclick="descargarCarruselSeleccionado()">Descargar fotos</button>
+      <button type="button" class="secondary" id="btnCarouselMp3" onclick="descargarAudioCarrusel()">Descargar MP3</button>
       <button type="button" class="secondary" onclick="cerrarCarrusel()">Cerrar</button>
+    </div>
+
+    <div class="slideshow-panel">
+      <div class="slideshow-title">Crear video con las fotos seleccionadas</div>
+      <div class="slideshow-controls">
+        <div>
+          <label class="field-label" for="slideshowDuration">Duración</label>
+          <select id="slideshowDuration">
+            <option value="audio">Ajustar al audio</option>
+            <option value="2">2 s por foto</option>
+            <option value="3" selected>3 s por foto</option>
+            <option value="4">4 s por foto</option>
+            <option value="5">5 s por foto</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="slideshowRes">Resolución</label>
+          <select id="slideshowRes">
+            <option value="720x1280" selected>720×1280 (Rápido)</option>
+            <option value="1080x1920">1080×1920 (Full HD)</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="toggle-row" for="includeAudioToggle">
+        <div>
+          <span style="font-size:0.84rem;">Incluir audio del TikTok</span>
+          <small>Añade la música original con fade-out al final</small>
+        </div>
+        <input type="checkbox" id="includeAudioToggle" class="switch" checked />
+      </label>
+
+      <div id="slideshowProgressBox">
+        <canvas id="slideshowPreview" width="720" height="1280"></canvas>
+        <div class="progress-meta">
+          <div class="progress-text" id="slideshowProgressText">Preparando...</div>
+          <div class="progress-track">
+            <div class="progress-bar" id="slideshowProgressBar"></div>
+          </div>
+          <div class="progress-hint">No salgas de la app ni bloquees la pantalla mientras graba.</div>
+        </div>
+        <button type="button" class="danger" style="padding:6px 10px;font-size:0.76rem;" onclick="cancelarVideoCarrusel()">Cancelar</button>
+      </div>
+
+      <button type="button" id="btnCreateVideo" onclick="crearVideoCarrusel()">Crear video (MP4/WebM)</button>
     </div>
   </div>
 
@@ -387,17 +561,31 @@
   <script>
     const STORAGE_KEY = 'tktk_saver_queue_v1';
     const PREF_CLOSE_KEY = 'tktk_saver_auto_close';
+    const PREF_AUDIO_KEY = 'tktk_saver_only_audio';
+    const MAX_AUDIO_DURATION_SEC = 60;
 
     let queue = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     let currentCarousel = null;
+    let isCreatingVideo = false;
+    let cancelSlideshow = false;
+    let activeRafId = null;
 
     const autoCloseToggle = document.getElementById('autoCloseToggle');
-    const savedPref = localStorage.getItem(PREF_CLOSE_KEY);
-    if (savedPref !== null) {
-      autoCloseToggle.checked = savedPref === 'true';
+    const savedClosePref = localStorage.getItem(PREF_CLOSE_KEY);
+    if (savedClosePref !== null) {
+      autoCloseToggle.checked = savedClosePref === 'true';
     }
     autoCloseToggle.addEventListener('change', () => {
       localStorage.setItem(PREF_CLOSE_KEY, autoCloseToggle.checked);
+    });
+
+    const onlyAudioToggle = document.getElementById('onlyAudioToggle');
+    const savedAudioPref = localStorage.getItem(PREF_AUDIO_KEY);
+    if (savedAudioPref !== null) {
+      onlyAudioToggle.checked = savedAudioPref === 'true';
+    }
+    onlyAudioToggle.addEventListener('change', () => {
+      localStorage.setItem(PREF_AUDIO_KEY, onlyAudioToggle.checked);
     });
 
     if ('serviceWorker' in navigator) {
@@ -428,20 +616,14 @@
       return new Promise((resolve) => setTimeout(resolve, ms));
     }
 
-    // Cierra la ventana de la PWA igual que en la de X para volver a TikTok
     function cerrarPWA(delayMs = 1200) {
       setTimeout(() => {
         window.close();
       }, delayMs);
     }
 
-    async function downloadBlob(url, filename, cerrarAlTerminar = false) {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('Error al descargar el archivo desde el servidor');
-
-      const blob = await response.blob();
+    function triggerBlobDownload(blob, filename, cerrarAlTerminar = false) {
       const blobUrl = URL.createObjectURL(blob);
-
       const a = document.createElement('a');
       a.href = blobUrl;
       a.download = filename;
@@ -450,11 +632,63 @@
       a.remove();
 
       if (cerrarAlTerminar && autoCloseToggle.checked) {
-        // No revocamos el blobUrl antes de cerrar para que Cromite complete el traspaso a Descargas
         showStatus('Descargado. Cerrando...', 'success');
         cerrarPWA(1200);
       } else {
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+      }
+    }
+
+    async function downloadBlob(url, filename, cerrarAlTerminar = false) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Error al descargar el archivo desde el servidor');
+      const blob = await response.blob();
+      triggerBlobDownload(blob, filename, cerrarAlTerminar);
+      return blob;
+    }
+
+    function obtenerUrlAudio(data) {
+      const candidates = [data?.music, data?.music_info?.play];
+      for (const raw of candidates) {
+        if (typeof raw === 'string' && raw.trim()) {
+          if (raw.startsWith('//')) return `https:${raw.trim()}`;
+          if (raw.startsWith('http')) return raw.trim();
+        }
+      }
+      return null;
+    }
+
+    async function descargarAudioUrl(musicUrl, author, videoId, cerrarAlTerminar = false) {
+      if (!musicUrl) {
+        throw new Error('TikWM no devolvió pista de audio para este enlace.');
+      }
+
+      const baseName = `${author}_${videoId}`;
+      try {
+        const res = await fetch(musicUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const isM4a =
+          blob.type.includes('mp4') ||
+          blob.type.includes('m4a') ||
+          /\.m4a(\?|$)/i.test(musicUrl);
+        const ext = isM4a ? 'm4a' : 'mp3';
+        triggerBlobDownload(blob, `${baseName}.${ext}`, cerrarAlTerminar);
+        return true;
+      } catch (err) {
+        // Fallback si el servidor del audio bloquea CORS
+        if (err instanceof TypeError) {
+          const a = document.createElement('a');
+          a.href = musicUrl;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showStatus('El servidor bloqueó la descarga directa; se abrió el audio en una pestaña.', 'info');
+          return false;
+        }
+        throw err;
       }
     }
 
@@ -468,7 +702,9 @@
       return json.data;
     }
 
-    async function procesarEnlace(tiktokUrl, autoDownload = true) {
+    async function procesarEnlace(tiktokUrl, autoDownload = true, forceAudioOnly = false) {
+      const audioOnly = forceAudioOnly || onlyAudioToggle.checked;
+
       let item = queue.find((q) => q.url === tiktokUrl);
       if (!item) {
         item = {
@@ -483,200 +719,12 @@
       }
 
       try {
-        showStatus('Obteniendo enlace sin marca de agua...');
+        showStatus(audioOnly ? 'Obteniendo audio...' : 'Obteniendo enlace sin marca de agua...');
         const data = await fetchTikWM(tiktokUrl);
 
         const author = (data.author?.unique_id || 'tiktok').replace(/[^a-zA-Z0-9_-]/g, '');
         const videoId = (data.id || item.id).toString().replace(/[^a-zA-Z0-9_-]/g, '');
-        item.title = data.title ? data.title.slice(0, 80) : `Video de @${author}`;
-        saveQueue();
+        const musicUrl = obtenerUrlAudio(data);
+        const musicTitle = data.music_info?.title || '';
 
-        // Carrusel de fotos (no cierra la ventana para que puedas elegir y bajar todas)
-        if (Array.isArray(data.images) && data.images.length > 0) {
-          showStatus(`Carrusel detectado (${data.images.length} fotos). Selecciona las que quieras bajar.`);
-          abrirCarrusel({
-            item,
-            author,
-            videoId,
-            images: data.images.map((src) => ({ src, selected: true }))
-          });
-          return;
-        }
-
-        // Video normal: descarga y cierra la PWA
-        if (autoDownload) {
-          showStatus('Descargando video...');
-          const videoSrc = data.hdplay || data.play;
-          const filename = `${author}_${videoId}.mp4`;
-
-          item.downloaded = true;
-          saveQueue();
-
-          try {
-            await downloadBlob(videoSrc, filename, true);
-          } catch (hdErr) {
-            if (data.play && videoSrc !== data.play) {
-              await downloadBlob(data.play, filename, true);
-            } else {
-              item.downloaded = false;
-              saveQueue();
-              throw hdErr;
-            }
-          }
-
-          if (!autoCloseToggle.checked) {
-            showStatus('Video descargado correctamente.', 'success');
-          }
-        }
-      } catch (err) {
-        console.error(err);
-        showStatus(`Error: ${err.message}`, 'error');
-      }
-    }
-
-    function abrirCarrusel(carouselData) {
-      currentCarousel = carouselData;
-      const box = document.getElementById('carouselBox');
-      const grid = document.getElementById('carouselGrid');
-      document.getElementById('carouselTitle').textContent = `Carrusel (${carouselData.images.length} fotos)`;
-
-      grid.innerHTML = '';
-      carouselData.images.forEach((imgObj, idx) => {
-        const div = document.createElement('div');
-        div.className = `carousel-item ${imgObj.selected ? 'selected' : ''}`;
-        div.onclick = () => {
-          imgObj.selected = !imgObj.selected;
-          div.classList.toggle('selected', imgObj.selected);
-        };
-        div.innerHTML = `
-          <img src="${imgObj.src}" loading="lazy" alt="Foto ${idx + 1}" />
-          <div class="carousel-check">${idx + 1}</div>
-        `;
-        grid.appendChild(div);
-      });
-
-      box.style.display = 'block';
-      box.scrollIntoView({ behavior: 'smooth' });
-    }
-
-    function alternarTodasFotos() {
-      if (!currentCarousel) return;
-      const allSelected = currentCarousel.images.every((i) => i.selected);
-      currentCarousel.images.forEach((i) => (i.selected = !allSelected));
-      abrirCarrusel(currentCarousel);
-    }
-
-    function cerrarCarrusel() {
-      currentCarousel = null;
-      document.getElementById('carouselBox').style.display = 'none';
-    }
-
-    async function descargarCarruselSeleccionado() {
-      if (!currentCarousel) return;
-      const seleccionadas = currentCarousel.images
-        .map((img, idx) => ({ ...img, index: idx + 1 }))
-        .filter((img) => img.selected);
-
-      if (seleccionadas.length === 0) {
-        showStatus('Selecciona al menos una imagen.', 'error');
-        return;
-      }
-
-      const btn = document.getElementById('btnDownloadCarousel');
-      btn.disabled = true;
-
-      try {
-        for (let i = 0; i < seleccionadas.length; i++) {
-          const foto = seleccionadas[i];
-          showStatus(`Descargando foto ${i + 1} de ${seleccionadas.length}...`);
-          const filename = `${currentCarousel.author}_${currentCarousel.videoId}_${foto.index}.jpg`;
-          await downloadBlob(foto.src, filename, false);
-          if (i < seleccionadas.length - 1) {
-            await sleep(450);
-          }
-        }
-
-        currentCarousel.item.downloaded = true;
-        saveQueue();
-        showStatus(`${seleccionadas.length} fotos descargadas.`, 'success');
-      } catch (err) {
-        showStatus(`Error bajando fotos: ${err.message}`, 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
-    function renderQueue() {
-      const container = document.getElementById('queueList');
-      if (queue.length === 0) {
-        container.innerHTML = '<div class="empty-state">Comparte un video desde TikTok o pega un enlace arriba.</div>';
-        return;
-      }
-
-      container.innerHTML = queue
-        .map(
-          (item) => `
-          <div class="queue-item">
-            <div class="queue-top">
-              <div class="queue-title">${escapeHtml(item.title)}</div>
-              <span class="pill ${item.downloaded ? 'done' : 'pending'}">
-                ${item.downloaded ? 'Descargado ✓' : 'Pendiente'}
-              </span>
-            </div>
-            <div class="queue-url">${escapeHtml(item.url)}</div>
-            <div class="queue-actions">
-              <button type="button" onclick="procesarEnlace('${item.url.replace(/'/g, "\\'")}', true)">
-                ${item.downloaded ? 'Volver a bajar' : 'Descargar'}
-              </button>
-              <button type="button" class="secondary" onclick="eliminarItem('${item.id}')">Quitar</button>
-            </div>
-          </div>
-        `
-        )
-        .join('');
-    }
-
-    function eliminarItem(id) {
-      queue = queue.filter((q) => q.id !== id);
-      saveQueue();
-    }
-
-    function limpiarDescargados() {
-      queue = queue.filter((q) => !q.downloaded);
-      saveQueue();
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function procesarInputManual() {
-      const input = document.getElementById('manualUrl');
-      const url = extractTikTokUrl(input.value.trim());
-      if (!url) {
-        showStatus('Pega un enlace válido de TikTok.', 'error');
-        return;
-      }
-      input.value = '';
-      procesarEnlace(url, true);
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      renderQueue();
-
-      const params = new URLSearchParams(window.location.search);
-      const sharedRaw = [params.get('url'), params.get('text'), params.get('title')].filter(Boolean).join(' ');
-      const sharedUrl = extractTikTokUrl(sharedRaw);
-
-      if (sharedUrl) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-        procesarEnlace(sharedUrl, true);
-      }
-    });
-  </script>
-</body>
-</html>
+        item.title = data.title ? data.
