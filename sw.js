@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tktk-saver-v4';
+const CACHE_NAME = 'tktk-saver-v6';
 const ASSETS = [
   '/PWA_TkTk/',
   '/PWA_TkTk/index.html',
@@ -27,7 +27,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // No interceptar llamadas a TikWM ni descargas de video/imagen
+  // No interceptar llamadas a TikWM ni descargas de video/imagen/audio
   if (url.origin !== self.location.origin) {
     return;
   }
