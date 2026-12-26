@@ -727,4 +727,652 @@
         const musicUrl = obtenerUrlAudio(data);
         const musicTitle = data.music_info?.title || '';
 
-        item.title = data.title ? data.
+        item.title = data.title ? data.title.slice(0, 80) : `Video de @${author}`;
+        saveQueue();
+
+        // Modo solo audio (sirve tanto para videos normales como carruseles)
+        if (audioOnly) {
+          if (!autoDownload) return;
+          showStatus('Descargando audio...');
+          const okDirecto = await descargarAudioUrl(musicUrl, author, videoId, true);
+          item.downloaded = true;
+          saveQueue();
+          if (okDirecto && !autoCloseToggle.checked) {
+            showStatus('Audio descargado correctamente.', 'success');
+          }
+          return;
+        }
+
+        // Carrusel de fotos (no cierra la ventana para que puedas elegir fotos, MP3 o crear video)
+        if (Array.isArray(data.images) && data.images.length > 0) {
+          showStatus(`Carrusel detectado (${data.images.length} fotos). Elige fotos, MP3 o crea el video.`);
+          abrirCarrusel({
+            item,
+            author,
+            videoId,
+            musicUrl,
+            musicTitle,
+            images: data.images.map((src) => ({ src, selected: true }))
+          });
+          return;
+        }
+
+        // Video normal: descarga y cierra la PWA si el switch está activo
+        if (autoDownload) {
+          showStatus('Descargando video...');
+          const videoSrc = data.hdplay || data.play;
+          const filename = `${author}_${videoId}.mp4`;
+
+          item.downloaded = true;
+          saveQueue();
+
+          try {
+            await downloadBlob(videoSrc, filename, true);
+          } catch (hdErr) {
+            if (data.play && videoSrc !== data.play) {
+              await downloadBlob(data.play, filename, true);
+            } else {
+              item.downloaded = false;
+              saveQueue();
+              throw hdErr;
+            }
+          }
+
+          if (!autoCloseToggle.checked) {
+            showStatus('Video descargado correctamente.', 'success');
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        showStatus(`Error: ${err.message}`, 'error');
+      }
+    }
+
+    function abrirCarrusel(carouselData) {
+      currentCarousel = carouselData;
+      const box = document.getElementById('carouselBox');
+      const grid = document.getElementById('carouselGrid');
+      const audioInfo = document.getElementById('carouselAudioInfo');
+      const btnMp3 = document.getElementById('btnCarouselMp3');
+      const includeAudioToggle = document.getElementById('includeAudioToggle');
+      const durationSelect = document.getElementById('slideshowDuration');
+      const audioOption = durationSelect.querySelector('option[value="audio"]');
+
+      document.getElementById('carouselTitle').textContent = `Carrusel (${carouselData.images.length} fotos)`;
+
+      if (carouselData.musicUrl) {
+        audioInfo.textContent = carouselData.musicTitle
+          ? `Audio: ${carouselData.musicTitle}`
+          : 'Audio detectado y listo para bajar o usar en el video.';
+        btnMp3.disabled = false;
+        includeAudioToggle.disabled = false;
+        includeAudioToggle.checked = true;
+        audioOption.disabled = false;
+      } else {
+        audioInfo.textContent = 'TikWM no devolvió audio para este carrusel.';
+        btnMp3.disabled = true;
+        includeAudioToggle.checked = false;
+        includeAudioToggle.disabled = true;
+        audioOption.disabled = true;
+        if (durationSelect.value === 'audio') {
+          durationSelect.value = '3';
+        }
+      }
+
+      grid.innerHTML = '';
+      carouselData.images.forEach((imgObj, idx) => {
+        const div = document.createElement('div');
+        div.className = `carousel-item ${imgObj.selected ? 'selected' : ''}`;
+        div.onclick = () => {
+          if (isCreatingVideo) return;
+          imgObj.selected = !imgObj.selected;
+          div.classList.toggle('selected', imgObj.selected);
+        };
+
+        const img = document.createElement('img');
+        img.src = imgObj.src;
+        img.loading = 'lazy';
+        img.alt = `Foto ${idx + 1}`;
+
+        const check = document.createElement('div');
+        check.className = 'carousel-check';
+        check.textContent = String(idx + 1);
+
+        div.appendChild(img);
+        div.appendChild(check);
+        grid.appendChild(div);
+      });
+
+      box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function alternarTodasFotos() {
+      if (!currentCarousel || isCreatingVideo) return;
+      const allSelected = currentCarousel.images.every((i) => i.selected);
+      currentCarousel.images.forEach((i) => (i.selected = !allSelected));
+      const items = document.querySelectorAll('#carouselGrid .carousel-item');
+      items.forEach((el, idx) => {
+        el.classList.toggle('selected', currentCarousel.images[idx].selected);
+      });
+    }
+
+    function cerrarCarrusel() {
+      if (isCreatingVideo) {
+        cancelarVideoCarrusel();
+      }
+      currentCarousel = null;
+      document.getElementById('carouselBox').style.display = 'none';
+      document.getElementById('slideshowProgressBox').style.display = 'none';
+    }
+
+    async function descargarAudioCarrusel() {
+      if (!currentCarousel || !currentCarousel.musicUrl) {
+        showStatus('Este carrusel no trae pista de audio.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btnCarouselMp3');
+      btn.disabled = true;
+      try {
+        showStatus('Descargando audio del carrusel...');
+        const okDirecto = await descargarAudioUrl(
+          currentCarousel.musicUrl,
+          currentCarousel.author,
+          currentCarousel.videoId,
+          false
+        );
+        if (okDirecto) {
+          showStatus('Audio del carrusel descargado.', 'success');
+        }
+      } catch (err) {
+        showStatus(`Error bajando audio: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = !currentCarousel?.musicUrl;
+      }
+    }
+
+    async function descargarCarruselSeleccionado() {
+      if (!currentCarousel) return;
+      const seleccionadas = currentCarousel.images
+        .map((img, idx) => ({ ...img, index: idx + 1 }))
+        .filter((img) => img.selected);
+
+      if (seleccionadas.length === 0) {
+        showStatus('Selecciona al menos una imagen.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btnDownloadCarousel');
+      btn.disabled = true;
+
+      try {
+        for (let i = 0; i < seleccionadas.length; i++) {
+          const foto = seleccionadas[i];
+          showStatus(`Descargando foto ${i + 1} de ${seleccionadas.length}...`);
+          const filename = `${currentCarousel.author}_${currentCarousel.videoId}_${foto.index}.jpg`;
+          await downloadBlob(foto.src, filename, false);
+          if (i < seleccionadas.length - 1) {
+            await sleep(450);
+          }
+        }
+
+        currentCarousel.item.downloaded = true;
+        saveQueue();
+        showStatus(`${seleccionadas.length} fotos descargadas.`, 'success');
+      } catch (err) {
+        showStatus(`Error bajando fotos: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function setSlideshowButtonsDisabled(disabled) {
+      document.getElementById('btnDownloadCarousel').disabled = disabled;
+      document.getElementById('btnCreateVideo').disabled = disabled;
+      document.getElementById('slideshowDuration').disabled = disabled;
+      document.getElementById('slideshowRes').disabled = disabled;
+      const hasAudio = Boolean(currentCarousel?.musicUrl);
+      document.getElementById('btnCarouselMp3').disabled = disabled || !hasAudio;
+      document.getElementById('includeAudioToggle').disabled = disabled || !hasAudio;
+    }
+
+    function getSupportedVideoMimeType(hasAudio) {
+      if (typeof MediaRecorder === 'undefined') return '';
+      const candidates = hasAudio
+        ? [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=avc1,mp4a.40.2',
+            'video/mp4',
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm'
+          ]
+        : [
+            'video/mp4;codecs=avc1.42E01E',
+            'video/mp4;codecs=avc1',
+            'video/mp4',
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm'
+          ];
+      return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    }
+
+    async function cargarImagenBlob(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status} al cargar imagen`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        img.src = objUrl;
+        await img.decode();
+        return img;
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    }
+
+    function crearCanvasDiapositiva(img, W, H) {
+      const off = document.createElement('canvas');
+      off.width = W;
+      off.height = H;
+      const octx = off.getContext('2d');
+
+      octx.fillStyle = '#000';
+      octx.fillRect(0, 0, W, H);
+
+      const natW = img.naturalWidth || W;
+      const natH = img.naturalHeight || H;
+
+      // Fondo desenfocado rápido (mini-canvas reescalado, sin ctx.filter)
+      const bw = 54;
+      const bh = 96;
+      const blurCanvas = document.createElement('canvas');
+      blurCanvas.width = bw;
+      blurCanvas.height = bh;
+      const bctx = blurCanvas.getContext('2d');
+      const bgCover = Math.max(bw / natW, bh / natH);
+      const dW = natW * bgCover;
+      const dH = natH * bgCover;
+      bctx.drawImage(img, (bw - dW) / 2, (bh - dH) / 2, dW, dH);
+
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(blurCanvas, 0, 0, W, H);
+
+      // Leve velo oscuro para destacar la foto principal
+      octx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      octx.fillRect(0, 0, W, H);
+
+      // Foto centrada manteniendo proporción (contain)
+      const containScale = Math.min(W / natW, H / natH);
+      const fgW = natW * containScale;
+      const fgH = natH * containScale;
+      octx.drawImage(img, (W - fgW) / 2, (H - fgH) / 2, fgW, fgH);
+
+      return off;
+    }
+
+    function cancelarVideoCarrusel() {
+      if (!isCreatingVideo) return;
+      cancelSlideshow = true;
+      document.getElementById('slideshowProgressText').textContent = 'Cancelando...';
+    }
+
+    async function crearVideoCarrusel() {
+      if (!currentCarousel || isCreatingVideo) return;
+
+      const seleccionadas = currentCarousel.images.filter((img) => img.selected);
+      if (seleccionadas.length === 0) {
+        showStatus('Selecciona al menos una imagen para crear el video.', 'error');
+        return;
+      }
+
+      if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
+        showStatus('Tu navegador no soporta grabación local con MediaRecorder.', 'error');
+        return;
+      }
+
+      const includeAudio =
+        document.getElementById('includeAudioToggle').checked && Boolean(currentCarousel.musicUrl);
+      const durationMode = document.getElementById('slideshowDuration').value;
+      const [W, H] = document.getElementById('slideshowRes').value.split('x').map(Number);
+
+      const progressBox = document.getElementById('slideshowProgressBox');
+      const progressText = document.getElementById('slideshowProgressText');
+      const progressBar = document.getElementById('slideshowProgressBar');
+      const previewCanvas = document.getElementById('slideshowPreview');
+
+      previewCanvas.width = W;
+      previewCanvas.height = H;
+      const ctx = previewCanvas.getContext('2d');
+
+      isCreatingVideo = true;
+      cancelSlideshow = false;
+      setSlideshowButtonsDisabled(true);
+      progressBox.style.display = 'flex';
+      progressBar.style.width = '0%';
+      progressText.textContent = 'Preparando...';
+
+      let audioCtx = null;
+      let wakeLock = null;
+      let combinedStream = null;
+      let canvasStream = null;
+      let audioSource = null;
+
+      try {
+        // Inicializar y activar AudioContext dentro del gesto del botón
+        if (includeAudio) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+        }
+
+        if ('wakeLock' in navigator) {
+          try {
+            wakeLock = await navigator.wakeLock.request('screen');
+          } catch (_) {}
+        }
+
+        // 1. Descargar y pre-renderizar cada foto
+        const preparedCanvases = [];
+        for (let i = 0; i < seleccionadas.length; i++) {
+          if (cancelSlideshow) throw new Error('CANCELLED');
+          progressText.textContent = `Cargando foto ${i + 1} de ${seleccionadas.length}...`;
+          const img = await cargarImagenBlob(seleccionadas[i].src);
+          preparedCanvases.push(crearCanvasDiapositiva(img, W, H));
+          ctx.drawImage(preparedCanvases[preparedCanvases.length - 1], 0, 0);
+        }
+
+        // 2. Cargar y decodificar audio si aplica
+        let audioBuffer = null;
+        if (includeAudio && audioCtx) {
+          if (cancelSlideshow) throw new Error('CANCELLED');
+          progressText.textContent = 'Descargando y decodificando audio...';
+          try {
+            const audioRes = await fetch(currentCarousel.musicUrl);
+            if (!audioRes.ok) throw new Error(`HTTP ${audioRes.status}`);
+            const arrayBuf = await audioRes.arrayBuffer();
+            audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+          } catch (audioErr) {
+            throw new Error(
+              `No se pudo procesar el audio (${audioErr.message}). Desmarca "Incluir audio" para generarlo sin sonido.`
+            );
+          }
+        }
+
+        if (cancelSlideshow) throw new Error('CANCELLED');
+
+        // 3. Calcular duración total y por foto
+        let totalDurationSec;
+        let perSlideSec;
+        if (durationMode === 'audio' && audioBuffer) {
+          totalDurationSec = Math.min(audioBuffer.duration, MAX_AUDIO_DURATION_SEC);
+          perSlideSec = totalDurationSec / preparedCanvases.length;
+        } else {
+          perSlideSec = durationMode === 'audio' ? 3 : (Number(durationMode) || 3);
+          totalDurationSec = preparedCanvases.length * perSlideSec;
+        }
+
+        // 4. Preparar stream de video + audio
+        const mimeType = getSupportedVideoMimeType(Boolean(audioBuffer));
+        canvasStream = previewCanvas.captureStream(30);
+        const tracks = [...canvasStream.getVideoTracks()];
+
+        let audioDest = null;
+        if (audioBuffer && audioCtx) {
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+          audioDest = audioCtx.createMediaStreamDestination();
+          tracks.push(...audioDest.stream.getAudioTracks());
+        }
+
+        combinedStream = new MediaStream(tracks);
+
+        // 5. Grabar en tiempo real
+        const recordedBlob = await new Promise((resolve, reject) => {
+          const chunks = [];
+          let stoppedByUser = false;
+          let recorder;
+
+          const options = { videoBitsPerSecond: W === 1080 ? 5000000 : 3000000 };
+          if (mimeType) options.mimeType = mimeType;
+
+          try {
+            recorder = new MediaRecorder(combinedStream, options);
+          } catch (_) {
+            try {
+              recorder = new MediaRecorder(combinedStream);
+            } catch (err2) {
+              reject(err2);
+              return;
+            }
+          }
+
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+          };
+
+          recorder.onerror = (ev) => {
+            reject(ev.error || new Error('Error durante la grabación de video.'));
+          };
+
+          recorder.onstop = () => {
+            if (stoppedByUser || cancelSlideshow) {
+              reject(new Error('CANCELLED'));
+              return;
+            }
+            const actualType = recorder.mimeType || mimeType || 'video/webm';
+            const blob = new Blob(chunks, { type: actualType });
+            if (blob.size === 0) {
+              reject(new Error('El archivo generado salió vacío.'));
+              return;
+            }
+            resolve(blob);
+          };
+
+          ctx.globalAlpha = 1;
+          ctx.drawImage(preparedCanvases[0], 0, 0);
+
+          let audioStart = 0;
+          if (audioBuffer && audioCtx && audioDest) {
+            audioSource = audioCtx.createBufferSource();
+            audioSource.buffer = audioBuffer;
+            if (totalDurationSec > audioBuffer.duration) {
+              audioSource.loop = true;
+            }
+            const gainNode = audioCtx.createGain();
+            audioSource.connect(gainNode);
+            gainNode.connect(audioDest);
+
+            recorder.start(500);
+            audioStart = audioCtx.currentTime;
+            gainNode.gain.setValueAtTime(1, audioStart);
+            if (totalDurationSec > 1.2) {
+              gainNode.gain.setValueAtTime(1, audioStart + totalDurationSec - 1);
+              gainNode.gain.linearRampToValueAtTime(0, audioStart + totalDurationSec);
+            }
+            audioSource.start(audioStart);
+            audioSource.stop(audioStart + totalDurationSec);
+          } else {
+            recorder.start(500);
+          }
+
+          const startPerf = performance.now();
+          const fadeSec = perSlideSec >= 1.5 ? Math.min(0.35, perSlideSec * 0.2) : 0;
+
+          const tick = () => {
+            if (cancelSlideshow) {
+              stoppedByUser = true;
+              try { if (audioSource) audioSource.stop(); } catch (_) {}
+              if (recorder.state !== 'inactive') recorder.stop();
+              return;
+            }
+
+            const elapsed = audioBuffer
+              ? Math.max(0, audioCtx.currentTime - audioStart)
+              : (performance.now() - startPerf) / 1000;
+
+            const clamped = Math.min(elapsed, totalDurationSec);
+            const slideIdx = Math.min(
+              preparedCanvases.length - 1,
+              Math.floor(clamped / perSlideSec)
+            );
+            const timeInSlide = clamped - slideIdx * perSlideSec;
+
+            if (fadeSec > 0 && slideIdx > 0 && timeInSlide < fadeSec) {
+              const alpha = timeInSlide / fadeSec;
+              ctx.globalAlpha = 1;
+              ctx.drawImage(preparedCanvases[slideIdx - 1], 0, 0);
+              ctx.globalAlpha = alpha;
+              ctx.drawImage(preparedCanvases[slideIdx], 0, 0);
+              ctx.globalAlpha = 1;
+            } else {
+              ctx.globalAlpha = 1;
+              ctx.drawImage(preparedCanvases[slideIdx], 0, 0);
+            }
+
+            const pct = Math.min(100, (clamped / totalDurationSec) * 100);
+            progressBar.style.width = `${pct.toFixed(1)}%`;
+            progressText.textContent = `Grabando ${clamped.toFixed(1)} / ${totalDurationSec.toFixed(1)} s (${slideIdx + 1}/${preparedCanvases.length})`;
+
+            if (elapsed >= totalDurationSec) {
+              progressBar.style.width = '100%';
+              progressText.textContent = 'Finalizando archivo...';
+              try { if (audioSource) audioSource.stop(); } catch (_) {}
+              if (recorder.state !== 'inactive') recorder.stop();
+              return;
+            }
+
+            activeRafId = requestAnimationFrame(tick);
+          };
+
+          activeRafId = requestAnimationFrame(tick);
+        });
+
+        const ext = recordedBlob.type.includes('mp4') ? 'mp4' : 'webm';
+        const filename = `${currentCarousel.author}_${currentCarousel.videoId}_slideshow.${ext}`;
+        triggerBlobDownload(recordedBlob, filename, false);
+
+        currentCarousel.item.downloaded = true;
+        saveQueue();
+
+        const extraNota =
+          durationMode === 'audio' && audioBuffer && audioBuffer.duration > MAX_AUDIO_DURATION_SEC
+            ? ` (limitado a ${MAX_AUDIO_DURATION_SEC} s)`
+            : '';
+        showStatus(`Video creado y descargado (.${ext.toUpperCase()})${extraNota}.`, 'success');
+      } catch (err) {
+        if (err.message === 'CANCELLED') {
+          showStatus('Creación de video cancelada.', 'info');
+        } else {
+          console.error(err);
+          showStatus(`Error creando video: ${err.message}`, 'error');
+        }
+      } finally {
+        if (activeRafId !== null) {
+          cancelAnimationFrame(activeRafId);
+          activeRafId = null;
+        }
+        try { if (audioSource) audioSource.stop(); } catch (_) {}
+        if (combinedStream) {
+          combinedStream.getTracks().forEach((t) => t.stop());
+        }
+        if (canvasStream) {
+          canvasStream.getTracks().forEach((t) => t.stop());
+        }
+        if (audioCtx && audioCtx.state !== 'closed') {
+          await audioCtx.close().catch(() => {});
+        }
+        if (wakeLock) {
+          await wakeLock.release().catch(() => {});
+        }
+
+        isCreatingVideo = false;
+        cancelSlideshow = false;
+        progressBox.style.display = 'none';
+        setSlideshowButtonsDisabled(false);
+      }
+    }
+
+    function renderQueue() {
+      const container = document.getElementById('queueList');
+      if (queue.length === 0) {
+        container.innerHTML = '<div class="empty-state">Comparte un video desde TikTok o pega un enlace arriba.</div>';
+        return;
+      }
+
+      container.innerHTML = queue
+        .map((item) => {
+          const safeJsUrl = escapeHtml(item.url.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+          return `
+          <div class="queue-item">
+            <div class="queue-top">
+              <div class="queue-title">${escapeHtml(item.title)}</div>
+              <span class="pill ${item.downloaded ? 'done' : 'pending'}">
+                ${item.downloaded ? 'Descargado ✓' : 'Pendiente'}
+              </span>
+            </div>
+            <div class="queue-url">${escapeHtml(item.url)}</div>
+            <div class="queue-actions">
+              <button type="button" onclick="procesarEnlace('${safeJsUrl}', true, false)">
+                ${item.downloaded ? 'Volver a bajar' : 'Descargar'}
+              </button>
+              <button type="button" class="secondary" onclick="procesarEnlace('${safeJsUrl}', true, true)">MP3</button>
+              <button type="button" class="secondary" onclick="eliminarItem('${item.id}')">Quitar</button>
+            </div>
+          </div>
+        `;
+        })
+        .join('');
+    }
+
+    function eliminarItem(id) {
+      queue = queue.filter((q) => q.id !== id);
+      saveQueue();
+    }
+
+    function limpiarDescargados() {
+      queue = queue.filter((q) => !q.downloaded);
+      saveQueue();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function procesarInputManual(soloAudio = false) {
+      const input = document.getElementById('manualUrl');
+      const url = extractTikTokUrl(input.value.trim());
+      if (!url) {
+        showStatus('Pega un enlace válido de TikTok.', 'error');
+        return;
+      }
+      input.value = '';
+      procesarEnlace(url, true, soloAudio);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderQueue();
+
+      const params = new URLSearchParams(window.location.search);
+      const sharedRaw = [params.get('url'), params.get('text'), params.get('title')].filter(Boolean).join(' ');
+      const sharedUrl = extractTikTokUrl(sharedRaw);
+
+      if (sharedUrl) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+        procesarEnlace(sharedUrl, true, false);
+      }
+    });
+  </script>
+</body>
+</html>
